@@ -1,0 +1,9 @@
+# Ảnh của MORI và kết quả chạy không commit
+data/*
+!data/pairs.example.csv
+!data/mau/
+outputs/
+weights/
+.venv/
+__pycache__/
+/.parallel-ai-console/
