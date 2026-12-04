@@ -1,0 +1,8 @@
+# Windows/Linux x86-64, Python 3.12. C?c b?n +cpu l?y t? kho PyTorch.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.7.1+cpu
+torchvision==0.22.1+cpu
+torchmetrics[image]>=1.7,<2
+torch-fidelity>=0.3
+numpy>=1.26
+Pillow>=10
