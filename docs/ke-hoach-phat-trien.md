@@ -1,6 +1,6 @@
 # Kế hoạch phát triển thử áo ảo MORI
 
-Cập nhật ngày 07/12/2026 từ bản rà soát dựa trên `02ddce5`.
+Cập nhật ngày 08/12/2026. Hướng đi và thứ tự làm: `docs/dinh-huong.md`. Cách giao việc cho Codex: `docs/phoi-hop.md`.
 
 **Ưu tiên:** P0 chặn các việc khác · P1 cần cho MVP · P2 cần trước khi ra mắt · P3 sau ra mắt.
 **Người làm:** Dev (lập trình, có thể giao Codex qua Parallel AI Console) · MORI (vận hành, dữ liệu, quyết định) · Luật sư.
@@ -37,7 +37,7 @@ Cập nhật ngày 07/12/2026 từ bản rà soát dựa trên `02ddce5`.
 | 1.6 | Đánh giá bằng người | Chấm A/B mù và checklist lỗi trên ít nhất 50 ảnh baseline | P1 | 1.5 | MORI |
 | 1.7 | **Đã triển khai đường chạy `flat-lay` không parser** | Bản vá FASHN và trình cài đặt riêng. Kiểm thử xác nhận 0 lần gọi khi tắt masking cho `flat-lay`. Chất lượng và điều kiện ra mắt theo 1.8, 1.12 | P1 | — | Dev |
 | 1.8 | So sánh chất lượng khi bỏ bộ tách người | Đo lại 1.5 chỉ với ảnh `flat-lay`; quyết định có chấp nhận chỉ hỗ trợ ảnh áo trải phẳng không | P1 | 1.5, 1.7 | Dev + MORI |
-| 1.9 | Kiểm tra ảnh áo, đã có bước cơ bản | CLI từ chối ảnh không giải mã được và cảnh báo ảnh nhỏ. Còn cần gắn nhãn ảnh catalogue để kiểm tra ảnh sai loại, nhiều món hoặc nền rối | P1 | 1.1 cho phần hiệu chỉnh | Dev |
+| 1.9 | Kiểm tra ảnh áo, đã có bản tự động | `run_tryon.py` từ chối ảnh không giải mã được, cảnh báo ảnh nhỏ. `check_garment.py` từ chối ảnh sai loại (`flat-lay` có người, `model` không người), nền rối, nhiều món. Còn cần gắn nhãn ảnh catalogue trên 1.1 để đo từ chối nhầm và hiệu chỉnh `GarmentLimits` | P1 | 1.1 cho phần hiệu chỉnh | Dev |
 | 1.10 | Kiểm tra ảnh mờ, người bị che | Cảnh báo ảnh mờ và người bị che khuất; ngưỡng hiệu chỉnh trên 1.1 | P2 | 1.1 | Dev |
 | 1.11 | Dọn kỹ thuật | Chuyển repo sang đường dẫn ngắn để dùng Git worktree; đặt tên tác giả commit thật; quyết định giữ hay bỏ thay đổi `allowScripts` trong parallelconsole | P2 | — | Dev |
 | 1.12 | **Rà soát pháp lý lần 1** | Luật sư xác nhận giấy phép (FASHN, DWPose, YOLOX, bộ tách người), mẫu giấy đồng ý cho người mẫu | P0 | — | Luật sư + MORI |

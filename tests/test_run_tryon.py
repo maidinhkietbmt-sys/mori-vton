@@ -109,6 +109,20 @@ class RunTryonTest(unittest.TestCase):
         self.assertEqual(run["results"], [])
         self.assertIsNone(run["model_load_seconds"])
 
+    def test_garment_check_rejects_flat_lay_with_a_person_before_loading_model(self):
+        self.write_pairs("a,person.png,garment.png,tops,flat-lay")
+        passed = check_person.CheckResult(True)
+        detector = SimpleNamespace(boxes=lambda _: [(10.0, 10.0, 250.0, 500.0)])
+        with patch.object(check_person, "check_rows", return_value={"a": passed}), patch.object(
+            check_person, "PersonDetector", return_value=detector,
+        ), patch.dict(sys.modules, {"fashn_vton": None, "check_person": check_person}):
+            with self.assertRaises(SystemExit) as exc:
+                self.invoke("--weights-dir", str(self.root), "--out", str(self.out))
+        self.assertEqual(exc.exception.code, "Không còn cặp nào để chạy.")
+        run = json.loads((self.out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(run["skipped"][0]["id"], "a")
+        self.assertTrue(any("có người" in error for error in run["skipped"][0]["errors"]))
+
     def test_parser_free_rejects_a_detected_bystander_before_loading_pipeline(self):
         self.write_pairs("a,person.png,garment.png,tops,flat-lay")
         primary = check_person.Person((80, 30, 430, 740), np.full((133, 2), 256), np.ones(133))

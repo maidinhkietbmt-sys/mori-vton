@@ -77,6 +77,14 @@ def check_input_images(rows: list[dict]) -> dict[str, list[str]]:
     return warnings
 
 
+def _load_check_garment():
+    if __package__:
+        from . import check_garment
+    else:
+        import check_garment
+    return check_garment
+
+
 def write_run_log(out: Path, run: dict) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     logfile = out / "run.json"
@@ -96,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--device", default=None, help="cuda hoặc cpu; mặc định để FASHN tự chọn")
     ap.add_argument("--limit", type=int, default=None, help="chỉ chạy N cặp đầu, để thử nhanh trên CPU")
     ap.add_argument("--no-check", action="store_false", dest="check",
-                    help="bỏ bước kiểm tra ảnh người (scripts/check_person.py)")
+                    help="bỏ bước kiểm tra ảnh người và ảnh áo (scripts/check_person.py, scripts/check_garment.py)")
     ap.add_argument("--validate-only", action="store_true", help="kiểm tra CSV và đọc ảnh, không nạp mô hình")
     ap.add_argument("--parser-free", action="store_true", help="chỉ nhận ảnh áo flat-lay, không dùng human parser")
     args = ap.parse_args(argv)
@@ -147,7 +155,7 @@ def main(argv: list[str] | None = None) -> None:
     }
 
     # Kiểm tra ảnh người trong vài giây, trước khi nạp mô hình thử áo và chạy hàng chục phút trên CPU.
-    checks = {}
+    checks, garment_checks = {}, {}
     if args.check:
         import check_person
 
@@ -160,6 +168,24 @@ def main(argv: list[str] | None = None) -> None:
         rows = [r for r in rows if checks[r["id"]].ok]
         if skipped:
             print(f"Bỏ qua {len(skipped)} cặp vì ảnh người không đạt. Dùng --no-check để chạy bất chấp.")
+        if not rows:
+            write_run_log(args.out, run)
+            sys.exit("Không còn cặp nào để chạy.")
+
+        # Kiểm tra ảnh áo (loại ảnh, người trong ảnh, nền, số món đồ) cho các cặp còn lại.
+        # Cảnh báo ảnh áo nhỏ đã có ở check_input_images, nên tắt cảnh báo trùng.
+        check_garment = _load_check_garment()
+        garment_checks = check_garment.check_rows(
+            rows, args.weights_dir, check_garment.GarmentLimits(min_short_side=0)
+        )
+        for row in rows:
+            check_garment.print_result(row["id"], garment_checks[row["id"]])
+        rejected = [{"id": r["id"], "errors": garment_checks[r["id"]].errors} for r in rows
+                    if not garment_checks[r["id"]].ok]
+        run["skipped"].extend(rejected)
+        rows = [r for r in rows if garment_checks[r["id"]].ok]
+        if rejected:
+            print(f"Bỏ qua {len(rejected)} cặp vì ảnh áo không đạt. Dùng --no-check để chạy bất chấp.")
         if not rows:
             write_run_log(args.out, run)
             sys.exit("Không còn cặp nào để chạy.")
@@ -201,8 +227,11 @@ def main(argv: list[str] | None = None) -> None:
         result.images[0].save(out_path)
         entry = {"id": row["id"], "category": row["category"], "output": out_path.name, "seconds": round(seconds, 2)}
         entry["garment_photo_type"] = row["garment_photo_type"]
-        if row["id"] in garment_warnings:
-            entry["garment_check_warnings"] = garment_warnings[row["id"]]
+        warnings = garment_warnings.get(row["id"], [])
+        if row["id"] in garment_checks:
+            warnings = warnings + garment_checks[row["id"]].warnings
+        if warnings:
+            entry["garment_check_warnings"] = warnings
         if row["id"] in checks:
             entry["person_check_warnings"] = checks[row["id"]].warnings
         run["results"].append(entry)
