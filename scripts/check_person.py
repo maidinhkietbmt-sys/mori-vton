@@ -206,6 +206,11 @@ class PersonDetector:
         self.session_det = ort.InferenceSession(str(paths[0]), providers=providers)
         self.session_pose = ort.InferenceSession(str(paths[1]), providers=providers)
 
+    def boxes(self, rgb: np.ndarray) -> list:
+        """Chỉ chạy YOLOX: khung (x1, y1, x2, y2) của từng người, không tìm khớp."""
+        bgr = np.ascontiguousarray(rgb[..., ::-1])
+        return [tuple(map(float, box)) for box in self._det.inference_detector(self.session_det, bgr)]
+
     def __call__(self, rgb: np.ndarray) -> list:
         bgr = np.ascontiguousarray(rgb[..., ::-1])
         boxes = self._det.inference_detector(self.session_det, bgr)

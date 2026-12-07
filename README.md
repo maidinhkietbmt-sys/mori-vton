@@ -11,7 +11,9 @@ Repo nghiên cứu và prototype cho tính năng thử áo ảo của MORI. Vi�
 ## Cấu trúc
 | Đường dẫn | Nội dung |
 | --- | --- |
+| `docs/dinh-huong.md` | **Định hướng kỹ thuật** 12/2026 – 01/2027: hướng đi, quyết định cần chốt, lộ trình 3 đợt |
 | `docs/ke-hoach-phat-trien.md` | **Kế hoạch phát triển**: việc đã xong, cần làm, sẽ phát sinh |
+| `docs/phoi-hop.md`, `AGENTS.md` | Cách Claude và Codex làm việc chung qua Parallel AI Console; quy tắc cho agent |
 | `docs/nghien-cuu.md` | Tóm tắt nghiên cứu: nguồn, đầu vào, giấy phép, dữ liệu |
 | `docs/danh-gia.md` | Quy trình đánh giá baseline và fine-tune |
 | `docs/giao-viec.md` | Prompt giao việc cho từng agent trong Parallel AI Console |
@@ -19,7 +21,8 @@ Repo nghiên cứu và prototype cho tính năng thử áo ảo của MORI. Vi�
 | `docs/thay-human-parser.md` | Ứng viên thay bộ tách người có giấy phép thương mại |
 | `scripts/setup_env.ps1` | Cài môi trường, PyTorch CPU, FASHN và trọng số |
 | `scripts/check_person.py` | Kiểm tra ảnh người trước khi thử áo (vài giây trên CPU) |
-| `scripts/run_tryon.py` | Chạy thử áo hàng loạt từ file CSV, ghi thời gian chạy. Tự chạy bước kiểm tra ảnh người trước |
+| `scripts/check_garment.py` | Kiểm tra ảnh áo: đúng loại ảnh, có người hay không, nền, số món đồ |
+| `scripts/run_tryon.py` | Chạy thử áo hàng loạt từ file CSV, ghi thời gian chạy. Tự kiểm tra ảnh người rồi ảnh áo trước |
 | `scripts/eval_metrics.py` | Đo SSIM, LPIPS, FID, KID |
 | `data/pairs.example.csv` | Mẫu file cặp ảnh người – áo |
 | `data/` | Ảnh của MORI (không commit, xem `.gitignore`) |
@@ -79,6 +82,25 @@ Dùng YOLOX và DWPose đi kèm FASHN (Apache-2.0), không nạp torch hay bộ 
 Chưa xử lý: ảnh mờ, người bị che khuất một phần, chọn người cụ thể trong ảnh nhiều người. Các ngưỡng mới thử trên ảnh mẫu FASHN và ảnh cắt ghép từ nó, **chưa hiệu chỉnh trên ảnh MORI**. Ngưỡng nằm trong `Limits` ở đầu `check_person.py`.
 
 YOLOX có thể bỏ sót người. Bước kiểm tra chọn khung lớn nhất trên ảnh nguồn, còn FASHN chọn theo khớp và điểm tin cậy sau khi co ảnh. Yêu cầu ảnh chỉ có một người khi thu ảnh để thử MVP.
+
+## Kiểm tra ảnh áo
+`run_tryon.py` chạy bước này sau bước kiểm tra ảnh người, cho các cặp còn lại, và bỏ qua cặp không đạt (ghi vào `skipped`). Chạy riêng:
+
+```powershell
+& $python scripts/check_garment.py --weights-dir "$env:USERPROFILE\mori-weights" --pairs data/pairs.example.csv
+```
+
+Tách món đồ khỏi nền theo màu viền ảnh (OpenCV) và tìm người bằng YOLOX đi kèm FASHN. Không nạp torch hay bộ tách người.
+
+| Trường hợp | Xử lý |
+| --- | --- |
+| Ảnh khai `flat-lay` nhưng có người mặc (khung người từ 10% ảnh) | Từ chối |
+| Ảnh khai `model` nhưng không thấy người | Từ chối. Hai người trở lên: cảnh báo |
+| `flat-lay`: nền không đồng màu (dưới 60% viền ảnh cùng màu nền) | Từ chối. 60–90%: cảnh báo áo chạm mép hoặc nền không đều |
+| `flat-lay`: nhiều món đồ tách rời, hoặc không tách được món đồ khỏi nền | Từ chối |
+| `flat-lay`: món đồ chiếm dưới 8% ảnh, hoặc chạm từ hai mép | Cảnh báo |
+
+Áo nhiều mảnh rời (bikini, bộ hai món) sẽ bị coi là nhiều món. Ngưỡng nằm trong `GarmentLimits`, **chưa hiệu chỉnh trên ảnh MORI**.
 
 ## Phần cứng
 Máy phát triển hiện tại **không có GPU NVIDIA** (chỉ Intel UHD, 16 GB RAM). FASHN cần khoảng 8 GB VRAM và mất khoảng 5 giây/ảnh trên H100. Trên CPU, pipeline chạy ở float32 và sẽ chậm hơn rất nhiều. Dùng CPU để thử vài ảnh. Đánh giá baseline đầy đủ nên chạy trên GPU thuê theo giờ.
