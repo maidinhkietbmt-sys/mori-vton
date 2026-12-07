@@ -11,6 +11,7 @@ Repo nghiên cứu và prototype cho tính năng thử áo ảo của MORI. Vi�
 ## Cấu trúc
 | Đường dẫn | Nội dung |
 | --- | --- |
+| `docs/ke-hoach-phat-trien.md` | **Kế hoạch phát triển**: việc đã xong, cần làm, sẽ phát sinh |
 | `docs/nghien-cuu.md` | Tóm tắt nghiên cứu: nguồn, đầu vào, giấy phép, dữ liệu |
 | `docs/danh-gia.md` | Quy trình đánh giá baseline và fine-tune |
 | `docs/giao-viec.md` | Prompt giao việc cho từng agent trong Parallel AI Console |
