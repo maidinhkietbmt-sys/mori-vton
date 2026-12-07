@@ -1,11 +1,22 @@
 #Requires -Version 5.1
+param(
+    [switch]$ParserFree,
+    [string]$VenvDir,
+    [string]$WeightsDir = (Join-Path $env:USERPROFILE 'mori-weights')
+)
+
 $ErrorActionPreference = 'Stop'
 
-$venv = Join-Path $env:USERPROFILE '.venvs\mori-vton'
-$weights = Join-Path $env:USERPROFILE 'mori-weights'
+if (!$VenvDir) {
+    $venvName = if ($ParserFree) { 'mori-vton-flat-lay' } else { 'mori-vton' }
+    $VenvDir = Join-Path $env:USERPROFILE ".venvs\$venvName"
+}
+$venv = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($VenvDir)
+$weights = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WeightsDir)
 $python = Join-Path $venv 'Scripts\python.exe'
 $source = Join-Path $venv 'fashn-src'
 $repository = 'https://github.com/fashn-AI/fashn-vton-1.5'
+$sourceRevision = '7c0f10af3f91ad4048fe9729c470a13ef905d25a'
 $sample = Join-Path $PSScriptRoot '..\data\mau\model.webp'
 
 function Invoke-Checked {
@@ -29,6 +40,14 @@ if (!(Test-Path -LiteralPath $python -PathType Leaf)) {
 }
 Invoke-Checked $python @('-c', 'import sys; assert sys.version_info[:2] == (3, 12)')
 
+$patchedVersion = 'from importlib.metadata import version; assert version(''fashn-vton'') == ''1.5.0+mori.1'''
+if ($ParserFree -and !(Test-Native $python @('-c', 'from importlib.util import find_spec; assert find_spec(''fashn_human_parser'') is None'))) {
+    throw 'Use a separate environment without fashn-human-parser for -ParserFree.'
+}
+if (!$ParserFree -and (Test-Native $python @('-c', $patchedVersion))) {
+    throw 'This environment is parser-free. Use -ParserFree or a separate -VenvDir for research.'
+}
+
 $pip = @('-m', 'pip', '--isolated', '--disable-pip-version-check')
 $pypi = 'https://pypi.org/simple'
 $cpuIndex = 'https://download.pytorch.org/whl/cpu'
@@ -39,13 +58,40 @@ if (!(Test-Native $python @('-c', $torchReady))) {
 }
 
 $downloader = Join-Path $source 'scripts\download_weights.py'
-if (!(Test-Path -LiteralPath $downloader -PathType Leaf)) {
-    Invoke-Checked git @('clone', '--depth', '1', $repository, $source)
-}
+if ($ParserFree) {
+    $patchFile = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\patches\fashn-vton-parser-free.patch')).Path
+    if (!(Test-Path -LiteralPath (Join-Path $source '.git') -PathType Container)) {
+        Invoke-Checked git @('init', $source)
+    }
+    if (!(Test-Native git @('-C', $source, 'rev-parse', '--verify', 'HEAD'))) {
+        Invoke-Checked git @('-C', $source, 'fetch', '--depth', '1', $repository, $sourceRevision)
+        Invoke-Checked git @('-C', $source, '-c', 'core.autocrlf=false', 'checkout', '--detach', 'FETCH_HEAD')
+    }
+    $revision = & git -C $source rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $revision -ne $sourceRevision) {
+        throw "Expected FASHN source at $sourceRevision. Use a fresh -VenvDir."
+    }
+    # A patch applied to the MORI checkout can get CRLF before .gitattributes takes effect.
+    $normalizedPatch = Join-Path $source '.git\mori-vton.patch'
+    [IO.File]::WriteAllText($normalizedPatch, [IO.File]::ReadAllText($patchFile).Replace("`r`n", "`n"))
+    $apply = @('-C', $source, '-c', 'core.autocrlf=false', 'apply')
+    if (!(Test-Native git ($apply + @('--reverse', '--check', $normalizedPatch)))) {
+        Invoke-Checked git ($apply + @($normalizedPatch))
+    }
 
-# Check metadata here so a broken ONNX Runtime import can reach the CPU fallback.
-if (!(Test-Native $python @('-m', 'pip', '--disable-pip-version-check', 'show', 'fashn-vton'))) {
-    Invoke-Checked $python ($pip + @('install', '--index-url', $pypi, $source))
+    if (!(Test-Native $python @('-c', $patchedVersion))) {
+        Invoke-Checked $python ($pip + @('install', '--index-url', $pypi, $source))
+    }
+    Invoke-Checked $python @('-c', $patchedVersion)
+    Invoke-Checked $python @('-c', 'from importlib.util import find_spec; assert find_spec(''fashn_human_parser'') is None')
+} else {
+    if (!(Test-Path -LiteralPath $downloader -PathType Leaf)) {
+        Invoke-Checked git @('clone', '--depth', '1', $repository, $source)
+    }
+    # Check metadata here so a broken ONNX Runtime import can reach the CPU fallback.
+    if (!(Test-Native $python @('-m', 'pip', '--disable-pip-version-check', 'show', 'fashn-vton'))) {
+        Invoke-Checked $python ($pip + @('install', '--index-url', $pypi, $source))
+    }
 }
 Invoke-Checked $python @('-c', $torchReady)
 
@@ -54,7 +100,7 @@ Invoke-Checked $python @('-c', $torchReady)
 $weightsReady = (Test-Path -LiteralPath (Join-Path $weights 'model.safetensors') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $weights 'dwpose\yolox_l.onnx') -PathType Leaf) -and
     (Test-Path -LiteralPath (Join-Path $weights 'dwpose\dw-ll_ucoco_384.onnx') -PathType Leaf)
-if ($weightsReady) {
+if ($weightsReady -and !$ParserFree) {
     $oldOffline = $env:HF_HUB_OFFLINE
     try {
         $env:HF_HUB_OFFLINE = '1'
@@ -64,7 +110,11 @@ if ($weightsReady) {
     }
 }
 if (!$weightsReady) {
-    Invoke-Checked $python @('-X', 'utf8', $downloader, '--weights-dir', $weights)
+    $downloadArgs = @('-X', 'utf8', $downloader, '--weights-dir', $weights)
+    if ($ParserFree) {
+        $downloadArgs += '--skip-human-parser'
+    }
+    Invoke-Checked $python $downloadArgs
 }
 
 $checkPose = @'

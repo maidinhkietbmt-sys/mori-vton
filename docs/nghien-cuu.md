@@ -45,7 +45,7 @@ Hạn chế FASHN tự nêu: cơ thể chưa được giữ nguyên hoàn hảo.
 - https://github.com/fashn-AI/fashn-human-parser ghi model "inherits the NVIDIA Source Code License for SegFormer".
 - Mục 3.3 của https://github.com/NVlabs/SegFormer/blob/master/LICENSE: chỉ dùng "non-commercially", tức là nghiên cứu hoặc đánh giá.
 - Đã kiểm tra mã: `TryOnPipeline` luôn nạp `FashnHumanParser` và luôn gọi `hp_model.predict` cho ảnh người và ảnh áo, **kể cả khi `segmentation_free=True`**. Kết quả tách được dùng để cắt áo khỏi ảnh áo (trừ `flat-lay`) và để tạo ảnh người không áo.
-- Hệ quả: muốn dùng thương mại, MORI cần thay bộ tách người bằng một mô hình có giấy phép thương mại và cùng bộ nhãn 18 lớp, rồi đo lại chất lượng.
+- Bản vá MORI tách parser khỏi đường chạy `flat-lay` khi tắt masking. Để giữ tính năng tạo mask cho ảnh áo đang mặc, phương án dài hạn là tìm backend có quyền sử dụng phù hợp và kiểm tra chất lượng mask trên ảnh MORI. [Chi tiết bản vá](thay-human-parser.md)
 
 Nhãn 18 lớp: background, face, hair, top, dress, skirt, pants, belt, bag, hat, scarf, glasses, arms, hands, legs, feet, torso, jewelry.
 

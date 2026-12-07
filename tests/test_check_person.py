@@ -59,6 +59,12 @@ class EvaluateTest(unittest.TestCase):
         self.assertTrue(result.ok, joined(result))
         self.assertIn("người lớn nhất", joined(result))
 
+    def test_single_person_mode_rejects_even_a_small_bystander(self):
+        people = [person(), person(box=(450, 800, 490, 900))]
+        result = cp.evaluate(500, 1000, people, "tops", cp.Limits(require_single_person=True))
+        self.assertFalse(result.ok)
+        self.assertIn("chỉ còn một người", joined(result))
+
     def test_main_person_is_the_largest_box(self):
         small, large = person(box=(10, 10, 60, 110)), person()
         result = cp.evaluate(500, 1000, [small, large], "tops")

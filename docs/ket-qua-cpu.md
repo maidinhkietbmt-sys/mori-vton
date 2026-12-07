@@ -72,3 +72,9 @@ Lệnh thoát với mã 0. Đã mở và giải mã `outputs/cpu-smoke/mau-01.pn
 - Lần kiểm tra chạy lại bị sandbox chặn ghi tệp khóa Hugging Face. Script giờ kiểm tra trực tiếp ba tệp trọng số và nạp thử human parser từ cache ngoại tuyến trước khi quyết định có gọi trình tải hay không.
 
 Sau khi sửa, chạy lại với `HF_HUB_OFFLINE=1` thoát mã 0, bỏ qua cài đặt và tải lại trọng số, rồi chạy thành công phép thử DWPose.
+
+## Kiểm chứng đường chạy `flat-lay` ngày 07/12/2026
+
+`setup_env.ps1 -ParserFree` cài gói `fashn-vton` phiên bản `1.5.0+mori.1` trong venv Python 3.12 riêng. `fashn_human_parser` không có trong venv. Hai phiên DWPose chạy với `CPUExecutionProvider` của ONNX Runtime 1.32.0 trên ảnh mẫu.
+
+Một lượt suy luận bằng mã nguồn đã áp dụng bản vá, với import parser bị chặn, đã vượt qua kiểm tra tư thế và sinh ảnh PNG RGB 576 × 864. Đầu vào là ảnh người mẫu FASHN và hình áo trải phẳng tổng hợp. Dùng CPU `float32`, một bước suy luận và seed 42. Thời gian nạp mô hình là 21,54 giây và thời gian xử lý cặp là 190,84 giây. Lượt thử chứng minh pipeline chạy đến bước ghi ảnh. Đánh giá chất lượng cần ảnh MORI và cấu hình baseline ở [quy trình đánh giá](danh-gia.md).

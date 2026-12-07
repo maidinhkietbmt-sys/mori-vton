@@ -22,6 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
+if __package__:
+    from .pair_manifest import record_pair_id
+else:
+    from pair_manifest import record_pair_id
+
 # Kích thước ảnh FASHN đưa vào mô hình (rộng × cao).
 MODEL_W, MODEL_H = 576, 864
 
@@ -60,6 +65,7 @@ class Limits:
     other_person_area: float = 0.25   # người thứ hai lớn hơn 25% người chính: từ chối vì FASHN có thể chọn nhầm
     min_short_side: int = 512         # cạnh ngắn của ảnh gốc nhỏ hơn: cảnh báo
     edge_margin: float = 0.01         # khung người cách mép ảnh dưới 1%: coi là chạm mép
+    require_single_person: bool = False
 
 
 @dataclass
@@ -103,13 +109,15 @@ def evaluate(width: int, height: int, people: list, category: str, limits: Limit
     if len(people) > 1:
         ratio = people[1].area / main.area if main.area else 1.0
         metrics["second_person_area_ratio"] = round(ratio, 3)
-        if ratio >= limits.other_person_area:
+        if limits.require_single_person:
+            errors.append(f"Phát hiện {len(people)} người. Hãy cắt ảnh chỉ còn một người.")
+        elif ratio >= limits.other_person_area:
             errors.append(
                 f"Có {len(people)} người, người thứ hai lớn bằng {ratio:.0%} người chính. "
                 "FASHN tự chọn một người nên có thể mặc áo nhầm người; hãy cắt ảnh chỉ còn một người."
             )
         else:
-            warnings.append(f"Có {len(people)} người; dùng người lớn nhất, những người còn lại nhỏ.")
+            warnings.append(f"Có {len(people)} người. Bộ kiểm tra dùng người lớn nhất, FASHN có thể chọn khác.")
 
     x0, y0, x1, y1 = main.box
     metrics["person_box"] = [round(float(v), 1) for v in main.box]
@@ -248,6 +256,7 @@ def main(argv=None) -> int:
     source.add_argument("--image", type=Path, help="một ảnh người")
     ap.add_argument("--category", choices=sorted(REQUIRED), help="bắt buộc khi dùng --image")
     ap.add_argument("--json", type=Path, help="ghi báo cáo JSON")
+    ap.add_argument("--require-single-person", action="store_true", help="từ chối ảnh có nhiều người được phát hiện")
     args = ap.parse_args(argv)
 
     if args.image:
@@ -255,13 +264,26 @@ def main(argv=None) -> int:
             ap.error("--image cần --category")
         rows = [{"id": args.image.stem, "person": args.image, "category": args.category}]
     else:
-        with args.pairs.open(newline="", encoding="utf-8-sig") as f:
-            rows = [
-                {"id": r["id"], "person": (args.pairs.parent / r["person"]).resolve(), "category": r["category"]}
-                for r in csv.DictReader(f)
-            ]
+        rows, seen_ids = [], set()
+        try:
+            with args.pairs.open(newline="", encoding="utf-8-sig") as file:
+                reader = csv.DictReader(file, strict=True)
+                if missing := {"id", "person", "category"} - set(reader.fieldnames or []):
+                    raise ValueError(f"CSV thiếu cột: {', '.join(sorted(missing))}")
+                for row in reader:
+                    pair_id = record_pair_id(row["id"], seen_ids, reader.line_num)
+                    if not row["person"] or not row["person"].strip():
+                        raise ValueError(f"CSV dòng {reader.line_num}: thiếu đường dẫn person")
+                    if row["category"] not in REQUIRED:
+                        raise ValueError(f"CSV dòng {reader.line_num}: category không hợp lệ: {row['category']!r}")
+                    path = (args.pairs.parent / row["person"]).resolve()
+                    rows.append({"id": pair_id, "person": path, "category": row["category"]})
+            if not rows:
+                raise ValueError("CSV không có cặp ảnh")
+        except (OSError, ValueError, csv.Error) as exc:
+            ap.error(str(exc))
 
-    results = check_rows(rows, args.weights_dir)
+    results = check_rows(rows, args.weights_dir, Limits(require_single_person=args.require_single_person))
     for pair_id, result in results.items():
         print_result(pair_id, result)
     if args.json:
